@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 
 import Layout from "../../components/Layout";
 import { useAuth } from "../../context/AuthContext";
@@ -48,6 +49,23 @@ export default function CotizacionesPage() {
 
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
+
+  // ==========================================
+  // OPEN FORM FROM DASHBOARD (?nueva=1)
+  // ==========================================
+
+  const [searchParams, setSearchParams] = useSearchParams();
+
+  useEffect(() => {
+    if (searchParams.get("nueva") === "1") {
+      setEditing(null);
+      setError("");
+      setMessage("");
+      setView("form");
+
+      setSearchParams({}, { replace: true });
+    }
+  }, []);
 
   // ==========================================
   // REFRESH DATA

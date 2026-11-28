@@ -1,40 +1,43 @@
-import React from 'react'
+import React from "react";
 
-// tone: 'neutral' | 'primary' | 'success' | 'warning'
 export default function AdminStatCard({
   icon,
   label,
   value,
   hint,
-  tone = 'neutral',
+  tone,
   onClick,
-  compact = false
+  compact = false,
 }) {
-  const Tag = onClick ? 'button' : 'div'
-  const extraProps = onClick ? { type: 'button', onClick } : {}
-
   const className = [
-    'adm-stat',
-    `adm-stat--${tone}`,
-    compact ? 'adm-stat--compact' : '',
-    onClick ? 'adm-stat--action' : ''
+    "adm-stat",
+    tone ? `adm-stat--${tone}` : "",
+    compact ? "adm-stat--compact" : "",
+    onClick ? "adm-stat--action" : "",
   ]
     .filter(Boolean)
-    .join(' ')
+    .join(" ");
 
-  return (
-    <Tag className={className} {...extraProps}>
+  const content = (
+    <>
       <span className="adm-stat__top">
         <span className="adm-stat__label">{label}</span>
-
-        <span className="adm-stat__icon">
-          <i className={`bi ${icon}`} aria-hidden="true"></i>
-        </span>
+        {icon && <i className={`bi ${icon}`} aria-hidden="true" />}
       </span>
 
       <span className="adm-stat__value">{value}</span>
 
       {hint && <span className="adm-stat__hint">{hint}</span>}
-    </Tag>
-  )
+    </>
+  );
+
+  if (onClick) {
+    return (
+      <button type="button" className={className} onClick={onClick}>
+        {content}
+      </button>
+    );
+  }
+
+  return <div className={className}>{content}</div>;
 }

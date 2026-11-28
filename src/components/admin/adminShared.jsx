@@ -1,176 +1,298 @@
-import React from 'react'
+import React, { useEffect, useRef, useState } from "react";
+import {
+  Chart,
+  CategoryScale,
+  LinearScale,
+  PointElement,
+  LineElement,
+  BarElement,
+  ArcElement,
+  LineController,
+  BarController,
+  DoughnutController,
+  Tooltip,
+  Legend,
+  Filler,
+} from "chart.js";
 
-import { getActionLabel } from '../../services/actividadService'
+import { getActionLabel } from "../../services/actividadService";
 
-// =========================================================
+Chart.register(
+  CategoryScale,
+  LinearScale,
+  PointElement,
+  LineElement,
+  BarElement,
+  ArcElement,
+  LineController,
+  BarController,
+  DoughnutController,
+  Tooltip,
+  Legend,
+  Filler,
+);
+
+Chart.defaults.font.family =
+  '"DM Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
+Chart.defaults.font.size = 12;
+Chart.defaults.color = "#64748b";
+
+// ============================================================
+// COLORES Y OPCIONES DE GRÁFICOS
+// ============================================================
+
+export const COLORS = {
+  primary: "#1a56db",
+  primaryLight: "#3b82f6",
+  gray: "#94a3b8",
+  success: "#10b981",
+  warning: "#f59e0b",
+  danger: "#ef4444",
+  grid: "#f1f5f9",
+};
+
+export const LINE_OPTIONS = {
+  interaction: { mode: "index", intersect: false },
+  plugins: {
+    legend: {
+      position: "bottom",
+      labels: { usePointStyle: true, boxWidth: 8, padding: 16 },
+    },
+  },
+  scales: {
+    x: { grid: { display: false } },
+    y: { beginAtZero: true, ticks: { precision: 0 }, grid: { color: COLORS.grid } },
+  },
+};
+
+export const BAR_OPTIONS = {
+  plugins: { legend: { display: false } },
+  scales: {
+    x: { grid: { display: false } },
+    y: { beginAtZero: true, ticks: { precision: 0 }, grid: { color: COLORS.grid } },
+  },
+};
+
+export const DOUGHNUT_OPTIONS = {
+  cutout: "68%",
+  plugins: {
+    legend: {
+      position: "bottom",
+      labels: { usePointStyle: true, boxWidth: 8, padding: 14 },
+    },
+  },
+};
+
+export function ChartCanvas({ type, data, options }) {
+  const canvasRef = useRef(null);
+
+  useEffect(() => {
+    const chart = new Chart(canvasRef.current, {
+      type,
+      data,
+      options: { responsive: true, maintainAspectRatio: false, ...options },
+    });
+
+    return () => chart.destroy();
+  }, [type, data, options]);
+
+  return <canvas ref={canvasRef} />;
+}
+
+// ============================================================
 // FECHAS
-// =========================================================
+// ============================================================
 
-const toDate = (value) => {
-  if (!value) return null
+export const toDate = (value) => {
+  if (!value) return null;
 
-  const date = new Date(value)
+  const date =
+    typeof value?.toDate === "function" ? value.toDate() : new Date(value);
 
-  return Number.isNaN(date.getTime()) ? null : date
-}
-
-export const getDaysSince = (createdAt) => {
-  const date = toDate(createdAt)
-
-  if (!date) return null
-
-  return Math.floor((new Date() - date) / (1000 * 60 * 60 * 24))
-}
+  return Number.isNaN(date.getTime()) ? null : date;
+};
 
 export const formatDate = (value) => {
-  const date = toDate(value)
-
-  return date ? date.toLocaleDateString('es-DO') : '—'
-}
-
-export const formatTime = (value) => {
-  const date = toDate(value)
+  const date = toDate(value);
 
   return date
-    ? date.toLocaleTimeString('es-DO', {
-        hour: '2-digit',
-        minute: '2-digit'
+    ? date.toLocaleDateString("es-DO", {
+        day: "2-digit",
+        month: "short",
+        year: "numeric",
       })
-    : '—'
-}
+    : "—";
+};
 
-export const formatDateTime = (value) => {
-  const date = toDate(value)
+export const formatTime = (value) => {
+  const date = toDate(value);
 
-  return date ? date.toLocaleString('es-DO') : '—'
-}
+  return date
+    ? date.toLocaleTimeString("es-DO", { hour: "2-digit", minute: "2-digit" })
+    : "—";
+};
+
+export const formatDateTime = (value) =>
+  toDate(value) ? `${formatDate(value)} · ${formatTime(value)}` : "—";
 
 export const timeAgo = (value) => {
-  const date = toDate(value)
+  const date = toDate(value);
+  if (!date) return "—";
 
-  if (!date) return '—'
+  const diff = Date.now() - date.getTime();
+  const minutes = Math.floor(diff / 60000);
+  const hours = Math.floor(diff / 3600000);
+  const days = Math.floor(diff / 86400000);
 
-  const minutes = Math.floor(Math.max(0, Date.now() - date.getTime()) / 60000)
+  if (minutes < 1) return "Ahora mismo";
+  if (minutes < 60) return `Hace ${minutes} min`;
+  if (hours < 24) return `Hace ${hours} h`;
+  if (days === 1) return "Ayer";
+  if (days < 7) return `Hace ${days} días`;
 
-  if (minutes < 1) return 'Hace un momento'
-  if (minutes < 60) return `Hace ${minutes} min`
+  return formatDate(value);
+};
 
-  const hours = Math.floor(minutes / 60)
+export const getDaysSince = (value) => {
+  const date = toDate(value);
+  if (!date) return null;
 
-  if (hours < 24) return `Hace ${hours} h`
+  return Math.max(0, Math.floor((Date.now() - date.getTime()) / 86400000));
+};
 
-  const days = Math.floor(hours / 24)
+export const buildMonths = (count = 6) => {
+  const now = new Date();
+  const current = now.getFullYear() * 12 + now.getMonth();
+  const months = Array.from({ length: count }, (_, i) => current - (count - 1) + i);
 
-  if (days < 7) return `Hace ${days} d`
+  const labels = months.map((m) =>
+    new Date(Math.floor(m / 12), m % 12, 1)
+      .toLocaleDateString("es-DO", { month: "short" })
+      .replace(".", ""),
+  );
 
-  return formatDate(value)
-}
+  return { months, labels };
+};
 
-// =========================================================
+export const bucketByMonth = (items, getValue, months) => {
+  const counts = months.map(() => 0);
+
+  items.forEach((item) => {
+    const date = toDate(getValue(item));
+    if (!date) return;
+
+    const index = months.indexOf(date.getFullYear() * 12 + date.getMonth());
+    if (index >= 0) counts[index] += 1;
+  });
+
+  return counts;
+};
+
+// ============================================================
 // ACCIONES DE ACTIVIDAD
-// =========================================================
+// Etiqueta e icono vienen de actividadService (sin duplicarlos).
+// ============================================================
+
+const ACTION_HEX = {
+  login: COLORS.success,
+  logout: COLORS.gray,
+  desglose: COLORS.primary,
+  admin_action: COLORS.warning,
+};
 
 export const getActionMeta = (action) => {
-  const meta = getActionLabel(action) || {}
+  const base = getActionLabel(action);
 
   return {
-    label: meta.label || action || 'Acción',
-    icon: meta.icon || 'bi-circle',
-    color: meta.color || 'var(--adm-muted)'
-  }
+    label: base.label,
+    icon: base.icon,
+    color: base.color,
+    hex: ACTION_HEX[action] || "#cbd5e1",
+  };
+};
+
+// ============================================================
+// HOOK
+// ============================================================
+
+export function useIsNarrow(max = 768) {
+  const query = `(max-width: ${max}px)`;
+
+  const read = () =>
+    typeof window !== "undefined" && window.matchMedia
+      ? window.matchMedia(query).matches
+      : false;
+
+  const [value, setValue] = useState(read);
+
+  useEffect(() => {
+    if (!window.matchMedia) return undefined;
+
+    const media = window.matchMedia(query);
+    const onChange = (event) => setValue(event.matches);
+
+    setValue(media.matches);
+    media.addEventListener("change", onChange);
+
+    return () => media.removeEventListener("change", onChange);
+  }, [query]);
+
+  return value;
 }
 
-// =========================================================
-// AVATAR
-// =========================================================
-
-export const getInitials = (name, email) => {
-  const source = (name || email || '?').trim()
-  const parts = source.split(/[\s@._-]+/).filter(Boolean)
-
-  if (parts.length === 0) return '?'
-  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase()
-
-  return (parts[0][0] + parts[1][0]).toUpperCase()
-}
-
-const hueFrom = (text = '') => {
-  let hash = 0
-
-  for (let i = 0; i < text.length; i += 1) {
-    hash = (hash * 31 + text.charCodeAt(i)) % 360
-  }
-
-  return hash
-}
+// ============================================================
+// COMPONENTES VISUALES
+// ============================================================
 
 export function Avatar({ name, email, size = 36 }) {
-  const hue = hueFrom(email || name || '')
+  const source = (name || email || "?").trim();
+  const initials = source
+    .split(/[\s@._-]+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((part) => part[0])
+    .join("")
+    .toUpperCase();
 
   return (
     <span
       className="adm-avatar"
+      style={{ width: size, height: size, fontSize: Math.round(size * 0.36) }}
       aria-hidden="true"
-      style={{
-        width: size,
-        height: size,
-        fontSize: Math.round(size * 0.36),
-        background: `hsl(${hue} 60% 92%)`,
-        color: `hsl(${hue} 45% 28%)`
-      }}
     >
-      {getInitials(name, email)}
+      {initials || "?"}
     </span>
-  )
+  );
 }
-
-// =========================================================
-// BADGE DÍAS
-// =========================================================
 
 export function DaysBadge({ days }) {
-  if (days === null) {
-    return <span className="adm-badge">—</span>
+  if (days === null || days === undefined) {
+    return <span className="adm-muted">—</span>;
   }
 
-  const tone =
-    days <= 30 ? 'success' : days <= 60 ? 'warning' : 'danger'
+  const tone = days > 60 ? "danger" : days > 30 ? "warning" : "success";
 
-  return <span className={`adm-badge adm-badge--${tone}`}>{days}d</span>
+  return (
+    <span className={`adm-badge adm-badge--${tone}`}>
+      {days} {days === 1 ? "día" : "días"}
+    </span>
+  );
 }
 
-// =========================================================
-// ESTADO VACÍO
-// =========================================================
-
-export function EmptyState({ icon = 'bi-inbox', title, text }) {
+export function EmptyState({ icon = "bi-inbox", title, text }) {
   return (
     <div className="adm-empty">
-      <i className={`bi ${icon}`} aria-hidden="true"></i>
-
-      <span className="adm-empty__title">{title}</span>
-
+      <i className={`bi ${icon}`} aria-hidden="true" />
+      <strong>{title}</strong>
       {text && <span>{text}</span>}
     </div>
-  )
+  );
 }
 
-// =========================================================
-// PAGINACIÓN
-// =========================================================
-
-export function Pagination({
-  page,
-  pageSize,
-  total,
-  onChange,
-  label = 'registros'
-}) {
-  if (total === 0) return null
-
-  const totalPages = Math.max(1, Math.ceil(total / pageSize))
-  const from = (page - 1) * pageSize + 1
-  const to = Math.min(page * pageSize, total)
+export function Pagination({ page, pageSize, total, onChange, label = "registros" }) {
+  const pages = Math.max(1, Math.ceil(total / pageSize));
+  const from = total === 0 ? 0 : (page - 1) * pageSize + 1;
+  const to = Math.min(page * pageSize, total);
 
   return (
     <div className="adm-pagination">
@@ -178,7 +300,7 @@ export function Pagination({
         {from}–{to} de {total} {label}
       </span>
 
-      {totalPages > 1 && (
+      {pages > 1 && (
         <div className="adm-pagination__controls">
           <button
             type="button"
@@ -187,24 +309,45 @@ export function Pagination({
             disabled={page <= 1}
             aria-label="Página anterior"
           >
-            <i className="bi bi-chevron-left" aria-hidden="true"></i>
+            <i className="bi bi-chevron-left" aria-hidden="true" />
           </button>
 
           <span className="adm-pagination__page">
-            {page} / {totalPages}
+            {page} / {pages}
           </span>
 
           <button
             type="button"
             className="adm-icon-btn"
             onClick={() => onChange(page + 1)}
-            disabled={page >= totalPages}
+            disabled={page >= pages}
             aria-label="Página siguiente"
           >
-            <i className="bi bi-chevron-right" aria-hidden="true"></i>
+            <i className="bi bi-chevron-right" aria-hidden="true" />
           </button>
         </div>
       )}
     </div>
-  )
+  );
+}
+
+export function ChartCard({ title, subtitle, action, empty, emptyText, emptyIcon, children }) {
+  return (
+    <section className="adm-card">
+      <div className="adm-card__head">
+        <div>
+          <h2 className="adm-card__title">{title}</h2>
+          {subtitle && <p className="adm-card__sub">{subtitle}</p>}
+        </div>
+
+        {action}
+      </div>
+
+      {empty ? (
+        <EmptyState icon={emptyIcon || "bi-bar-chart-line"} title={emptyText || "Aún no hay datos"} />
+      ) : (
+        <div className="adm-chart">{children}</div>
+      )}
+    </section>
+  );
 }

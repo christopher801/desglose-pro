@@ -31,8 +31,9 @@ import {
 
 import Layout from '../components/Layout'
 
-import AdminSidebar from '../components/admin/AdminSidebar'
+import AdminTabs from '../components/admin/AdminTabs'
 import AdminHeader from '../components/admin/AdminHeader'
+import AdminStyles from '../components/admin/AdminStyles'
 import AdminOverview from '../components/admin/AdminOverview'
 import AdminUsers from '../components/admin/AdminUsers'
 import AdminUserDetails from '../components/admin/AdminUserDetails'
@@ -40,7 +41,6 @@ import AdminUsage from '../components/admin/AdminUsage'
 import AdminNotifications from '../components/admin/AdminNotifications'
 import AdminActivity from '../components/admin/AdminActivity'
 
-import '../styles/admin.css'
 
 // =========================================================
 // UTILIDADES
@@ -393,6 +393,8 @@ export default function AdminPage() {
   if (!isAdmin) {
     return (
       <Layout>
+        <AdminStyles />
+
         <div className="adm-denied">
           <i className="bi bi-shield-exclamation" aria-hidden="true"></i>
 
@@ -409,84 +411,81 @@ export default function AdminPage() {
   // =======================================================
 
   return (
-      <div className="adm">
-        <AdminSidebar
+    <Layout unreadCount={stats.unreadNotifs}>
+      <AdminStyles />
+
+      <div className="page-content adm">
+        <AdminHeader
+          section={section}
+          onRefresh={loadData}
+          refreshing={refreshing}
+          lastUpdated={lastUpdated}
+        />
+
+        <AdminTabs
           section={section}
           onChange={goTo}
-          adminName={userData?.nombre}
-          adminEmail={userData?.email || user?.email}
           badges={{
             users: { count: stats.pendingUsers, tone: 'warning' },
             notifications: { count: stats.unreadNotifs, tone: 'primary' }
           }}
         />
 
-        <div className="adm-main">
-          <AdminHeader
-            section={section}
-            onRefresh={loadData}
-            refreshing={refreshing}
-            lastUpdated={lastUpdated}
-            unreadCount={stats.unreadNotifs}
-            onOpenNotifications={() => goTo('notifications')}
-          />
+        <main>
+          {loading ? (
+            <div className="adm-loading" role="status">
+              <span className="adm-spinner"></span>
+              Cargando datos
+            </div>
+          ) : (
+            <div className="adm">
+              {section === 'overview' && (
+                <AdminOverview
+                  stats={stats}
+                  users={users}
+                  actividad={actividad}
+                  onActivate={handleUnlock}
+                  onNavigate={goTo}
+                />
+              )}
 
-          <main className="adm-content">
-            {loading ? (
-              <div className="adm-loading" role="status">
-                <span className="adm-spinner"></span>
-                Cargando datos
-              </div>
-            ) : (
-              <>
-                {section === 'overview' && (
-                  <AdminOverview
-                    stats={stats}
-                    users={users}
-                    actividad={actividad}
-                    onActivate={handleUnlock}
-                    onNavigate={goTo}
-                  />
-                )}
+              {section === 'users' && (
+                <AdminUsers
+                  users={users}
+                  filter={userFilter}
+                  onFilterChange={setUserFilter}
+                  selectedId={selectedUserId}
+                  onSelectUser={setSelectedUserId}
+                  onUnlock={handleUnlock}
+                  onLock={handleLock}
+                  onGrantFullAccess={handleGrantFullAccess}
+                  onRevokeFullAccess={handleRevokeFullAccess}
+                />
+              )}
 
-                {section === 'users' && (
-                  <AdminUsers
-                    users={users}
-                    filter={userFilter}
-                    onFilterChange={setUserFilter}
-                    selectedId={selectedUserId}
-                    onSelectUser={setSelectedUserId}
-                    onUnlock={handleUnlock}
-                    onLock={handleLock}
-                    onGrantFullAccess={handleGrantFullAccess}
-                    onRevokeFullAccess={handleRevokeFullAccess}
-                  />
-                )}
+              {section === 'usage' && <AdminUsage actividad={actividad} />}
 
-                {section === 'usage' && <AdminUsage actividad={actividad} />}
+              {section === 'notifications' && (
+                <AdminNotifications
+                  notifications={notifications}
+                  unreadCount={stats.unreadNotifs}
+                  onMarkRead={handleMarkRead}
+                  onDelete={handleDeleteNotif}
+                  onSendAnnouncement={handleSendAnnouncement}
+                />
+              )}
 
-                {section === 'notifications' && (
-                  <AdminNotifications
-                    notifications={notifications}
-                    unreadCount={stats.unreadNotifs}
-                    onMarkRead={handleMarkRead}
-                    onDelete={handleDeleteNotif}
-                    onSendAnnouncement={handleSendAnnouncement}
-                  />
-                )}
-
-                {section === 'activity' && (
-                  <AdminActivity
-                    actividad={actividad}
-                    users={users}
-                    onDelete={handleDeleteActividad}
-                    onDeleteAll={handleDeleteAllActividad}
-                  />
-                )}
-              </>
-            )}
-          </main>
-        </div>
+              {section === 'activity' && (
+                <AdminActivity
+                  actividad={actividad}
+                  users={users}
+                  onDelete={handleDeleteActividad}
+                  onDeleteAll={handleDeleteAllActividad}
+                />
+              )}
+            </div>
+          )}
+        </main>
 
         {selectedUser && (
           <AdminUserDetails
@@ -519,5 +518,6 @@ export default function AdminPage() {
           </div>
         )}
       </div>
+    </Layout>
   )
 }

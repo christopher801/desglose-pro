@@ -1,59 +1,60 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
+import {
+  Chart,
+  CategoryScale,
+  LinearScale,
+  PointElement,
+  LineElement,
+  BarElement,
+  ArcElement,
+  LineController,
+  BarController,
+  DoughnutController,
+  Tooltip,
+  Legend,
+  Filler,
+} from "chart.js";
+
 import { useAuth } from "../context/AuthContext";
 import Layout from "../components/Layout";
-import { getHistorial } from "../services/historialService";
 
-const systems = [
-  {
-    name: "Ventanas P-92",
-    icon: "bi-window",
-    path: "/desglose/p92",
-    locked: false,
-  },
-  {
-    name: "Ventanas P-65",
-    icon: "bi-window",
-    path: "/desglose/p65",
-    locked: false,
-  },
-  {
-    name: "Ventanas Tradicional",
-    icon: "bi-window",
-    path: "/desglose/tradicional",
-    locked: false,
-  },
-  {
-    name: "Ventanas C-70",
-    path: "/desglose/e70",
-    icon: "bi-window",
-    locked: true,
-  },
-  {
-    name: "Ventanas M-100",
-    icon: "bi-window",
-    path: "/desglose/m100",
-    locked: true,
-  },
-  {
-    name: "Ventanas Proyectadas P-40",
-    icon: "bi-window",
-    path: "/desglose/p40",
-    locked: true,
-  },
-  {
-    name: "Puerta Comercial",
-    icon: "bi-door-open",
-    path: "/desglose/puerta",
-    locked: true,
-  },
-  {
-    name: "Puerta Abisagrada P40",
-    icon: "bi-door-open",
-    path: "/desglose/puertap40",
-    locked: true,
-  },
-];
+import { getHistorial } from "../services/historialService";
+import { getCroquisHistorial } from "../services/croquisHistorialService";
+import {
+  getAllQuotes,
+  getQuoteStatistics,
+} from "../services/cotizaciones/quoteService";
+import { formatMoney } from "../utils/cotizaciones/quoteFormatters";
+import { getAllUsers } from "../services/userService";
+import { getActividad } from "../services/actividadService";
+import { getRemainingUsage, getDailyLimit } from "../services/usageService";
+
+Chart.register(
+  CategoryScale,
+  LinearScale,
+  PointElement,
+  LineElement,
+  BarElement,
+  ArcElement,
+  LineController,
+  BarController,
+  DoughnutController,
+  Tooltip,
+  Legend,
+  Filler,
+);
+
+Chart.defaults.font.family =
+  '"DM Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
+Chart.defaults.font.size = 12;
+Chart.defaults.color = "#64748b";
+
+// ==========================================
+// CONSTANTES
+// ==========================================
+
+const GLASS_TYPE = "croquis-vidrios";
 
 const SYSTEM_ICONS = {
   "Ventana P-92": "bi-window",
@@ -65,38 +66,87 @@ const SYSTEM_ICONS = {
   "Puerta P40": "bi-door-open",
 };
 
-const getSystemIcon = (sistema) => {
-  return SYSTEM_ICONS[sistema] || "bi-calculator";
+const BLUES = ["#1a56db", "#3b82f6", "#60a5fa", "#93c5fd", "#bfdbfe", "#cbd5e1"];
+
+const COLORS = {
+  primary: "#1a56db",
+  primaryLight: "#3b82f6",
+  gray: "#94a3b8",
+  success: "#10b981",
+  warning: "#f59e0b",
+  danger: "#ef4444",
+  grid: "#f1f5f9",
 };
 
-const formatDate = (date) => {
+const LINE_OPTIONS = {
+  interaction: { mode: "index", intersect: false },
+  plugins: {
+    legend: {
+      position: "bottom",
+      labels: { usePointStyle: true, boxWidth: 8, padding: 16 },
+    },
+  },
+  scales: {
+    x: { grid: { display: false } },
+    y: {
+      beginAtZero: true,
+      ticks: { precision: 0 },
+      grid: { color: COLORS.grid },
+    },
+  },
+};
+
+const BAR_OPTIONS = {
+  plugins: { legend: { display: false } },
+  scales: {
+    x: { grid: { display: false } },
+    y: {
+      beginAtZero: true,
+      ticks: { precision: 0 },
+      grid: { color: COLORS.grid },
+    },
+  },
+};
+
+const DOUGHNUT_OPTIONS = {
+  cutout: "68%",
+  plugins: {
+    legend: {
+      position: "bottom",
+      labels: { usePointStyle: true, boxWidth: 8, padding: 14 },
+    },
+  },
+};
+
+// ==========================================
+// HELPERS
+// ==========================================
+
+const toDate = (value) => {
+  if (!value) return null;
+
+  const date =
+    typeof value?.toDate === "function" ? value.toDate() : new Date(value);
+
+  return Number.isNaN(date.getTime()) ? null : date;
+};
+
+const formatDate = (value) => {
+  const date = toDate(value);
   if (!date) return "Sin fecha";
 
-  const parsedDate = new Date(date);
-
-  if (Number.isNaN(parsedDate.getTime())) {
-    return "Sin fecha";
-  }
-
-  return parsedDate.toLocaleDateString("es-DO", {
+  return date.toLocaleDateString("es-DO", {
     day: "2-digit",
     month: "short",
     year: "numeric",
   });
 };
 
-const formatRelativeDate = (date) => {
+const formatRelativeDate = (value) => {
+  const date = toDate(value);
   if (!date) return "";
 
-  const parsedDate = new Date(date);
-
-  if (Number.isNaN(parsedDate.getTime())) {
-    return "";
-  }
-
-  const now = new Date();
-
-  const diff = now.getTime() - parsedDate.getTime();
+  const diff = Date.now() - date.getTime();
   const minutes = Math.floor(diff / 60000);
   const hours = Math.floor(diff / 3600000);
   const days = Math.floor(diff / 86400000);
@@ -107,519 +157,917 @@ const formatRelativeDate = (date) => {
   if (days === 1) return "Ayer";
   if (days < 7) return `Hace ${days} días`;
 
-  return formatDate(date);
+  return formatDate(value);
 };
 
-export default function Dashboard() {
-  const { userData, isActive, isAdmin, fullAccess } = useAuth();
+const todayRD = () =>
+  new Intl.DateTimeFormat("en-CA", {
+    timeZone: "America/Santo_Domingo",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(new Date());
 
-  const [showPremium, setShowPremium] = useState(false);
+const monthIndex = (date) => date.getFullYear() * 12 + date.getMonth();
 
-  const [historial, setHistorial] = useState([]);
-  const [loadingHistory, setLoadingHistory] = useState(true);
+const buildMonths = (count = 6) => {
+  const current = monthIndex(new Date());
+  const months = Array.from({ length: count }, (_, i) => current - (count - 1) + i);
 
-  const hasAccess = isAdmin || fullAccess;
-
-  const WHATSAPP_NUMBER = "18494850059";
-
-  const WHATSAPP_MSG = encodeURIComponent(
-    `Hola, soy ${
-      userData?.nombre || "un usuario"
-    } y me gustaría obtener Full Access en Desglose Pro para acceder a todos los sistemas de cálculo.`,
+  const labels = months.map((m) =>
+    new Date(Math.floor(m / 12), m % 12, 1)
+      .toLocaleDateString("es-DO", { month: "short" })
+      .replace(".", ""),
   );
 
+  return { months, labels };
+};
+
+const bucketByMonth = (items, getDate, months) => {
+  const counts = months.map(() => 0);
+
+  items.forEach((item) => {
+    const date = toDate(getDate(item));
+    if (!date) return;
+
+    const index = months.indexOf(monthIndex(date));
+    if (index >= 0) counts[index] += 1;
+  });
+
+  return counts;
+};
+
+const getTrend = (counts) => {
+  const current = counts[counts.length - 1] || 0;
+  const previous = counts[counts.length - 2] || 0;
+
+  if (current === 0 && previous === 0) return { dir: "flat", text: "Sin actividad reciente" };
+  if (previous === 0) return { dir: "up", text: `+${current} vs mes anterior` };
+
+  const pct = Math.round(((current - previous) / previous) * 100);
+
+  if (pct === 0) return { dir: "flat", text: "Igual que el mes anterior" };
+
+  return {
+    dir: pct > 0 ? "up" : "down",
+    text: `${pct > 0 ? "+" : "-"}${Math.abs(pct)}% vs mes anterior`,
+  };
+};
+
+const hasData = (values) => values.some((v) => v > 0);
+
+// ==========================================
+// COMPONENTES INTERNOS
+// ==========================================
+
+function ChartCanvas({ type, data, options }) {
+  const canvasRef = useRef(null);
+
+  useEffect(() => {
+    const chart = new Chart(canvasRef.current, {
+      type,
+      data,
+      options: { responsive: true, maintainAspectRatio: false, ...options },
+    });
+
+    return () => chart.destroy();
+  }, [type, data, options]);
+
+  return <canvas ref={canvasRef} />;
+}
+
+function ChartPanel({ title, subtitle, empty, emptyText, children, className = "" }) {
+  return (
+    <div className={`dx-card ${className}`}>
+      <div className="dx-card-head">
+        <h3>{title}</h3>
+        {subtitle && <p>{subtitle}</p>}
+      </div>
+
+      {empty ? (
+        <div className="dx-empty">
+          <i className="bi bi-bar-chart-line" />
+          <span>{emptyText || "Aún no hay datos para mostrar."}</span>
+        </div>
+      ) : (
+        <div className="dx-chart">{children}</div>
+      )}
+    </div>
+  );
+}
+
+function StatCard({ icon, label, value, trend, footer, loading }) {
+  return (
+    <div className="dx-card dx-stat">
+      <div className="dx-stat-top">
+        <span className="dx-stat-label">{label}</span>
+        <i className={`bi ${icon}`} />
+      </div>
+
+      <div className="dx-stat-value">{loading ? "…" : value}</div>
+
+      {!loading && trend && (
+        <div className={`dx-trend dx-trend-${trend.dir}`}>
+          {trend.dir === "up" && <i className="bi bi-arrow-up-right" />}
+          {trend.dir === "down" && <i className="bi bi-arrow-down-right" />}
+          <span>{trend.text}</span>
+        </div>
+      )}
+
+      {!loading && footer && <div className="dx-stat-footer">{footer}</div>}
+    </div>
+  );
+}
+
+// ==========================================
+// DASHBOARD
+// ==========================================
+
+export default function Dashboard() {
+  const { user, userData, isActive, isAdmin, fullAccess } = useAuth();
+
+  const owner = user?.uid || "local";
+  const hasAccess = isAdmin || fullAccess;
+
+  // Datos locales (localStorage)
+  const [historial, setHistorial] = useState([]);
+  const [croquis, setCroquis] = useState([]);
+  const [quotes, setQuotes] = useState([]);
+  const [quoteStats, setQuoteStats] = useState({});
+  const [loadingLocal, setLoadingLocal] = useState(true);
+
+  // Datos de usuarios (Firestore, solo admin)
+  const [users, setUsers] = useState([]);
+  const [actividad, setActividad] = useState([]);
+  const [adminLoading, setAdminLoading] = useState(false);
+  const [adminError, setAdminError] = useState(false);
+
+  // Uso propio (usuario normal)
+  const [remaining, setRemaining] = useState(null);
+
   // ==========================================
-  // CARGAR HISTORIAL
+  // CARGA DE DATOS LOCALES
   // ==========================================
 
   useEffect(() => {
-    const loadHistorial = () => {
-      try {
-        const data = getHistorial();
+    try {
+      const data = getHistorial();
+      setHistorial(Array.isArray(data) ? data : []);
+    } catch (error) {
+      console.error("Error cargando historial:", error);
+      setHistorial([]);
+    }
 
-        if (Array.isArray(data)) {
-          setHistorial(data);
-        } else {
-          setHistorial([]);
-        }
-      } catch (error) {
-        console.error("Error cargando historial:", error);
-        setHistorial([]);
-      } finally {
-        setLoadingHistory(false);
-      }
+    try {
+      const data = getCroquisHistorial();
+      setCroquis(Array.isArray(data) ? data : []);
+    } catch (error) {
+      console.error("Error cargando croquis:", error);
+      setCroquis([]);
+    }
+
+    try {
+      setQuotes(getAllQuotes(owner));
+      setQuoteStats(getQuoteStatistics(owner));
+    } catch (error) {
+      console.error("Error cargando cotizaciones:", error);
+      setQuotes([]);
+      setQuoteStats({});
+    }
+
+    setLoadingLocal(false);
+  }, [owner]);
+
+  // ==========================================
+  // CARGA DE USUARIOS Y ACTIVIDAD (ADMIN)
+  // ==========================================
+
+  useEffect(() => {
+    if (!isAdmin) return undefined;
+
+    let cancelled = false;
+
+    const load = async () => {
+      setAdminLoading(true);
+
+      const [usersResult, actividadResult] = await Promise.all([
+        getAllUsers(),
+        getActividad(500),
+      ]);
+
+      if (cancelled) return;
+
+      setUsers(usersResult.success ? usersResult.users : []);
+      setActividad(actividadResult.success ? actividadResult.actividad : []);
+      setAdminError(!usersResult.success);
+      setAdminLoading(false);
     };
 
-    loadHistorial();
-  }, []);
+    load();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [isAdmin]);
 
   // ==========================================
-  // ORDENAR HISTORIAL
+  // USO PROPIO (USUARIO NORMAL)
   // ==========================================
 
-  const sortedHistorial = [...historial].sort((a, b) => {
-    return new Date(b.fecha).getTime() - new Date(a.fecha).getTime();
-  });
+  useEffect(() => {
+    if (isAdmin || !user?.uid) return undefined;
+
+    let cancelled = false;
+
+    getRemainingUsage(user.uid, fullAccess).then((value) => {
+      if (!cancelled) setRemaining(value);
+    });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [isAdmin, user?.uid, fullAccess]);
 
   // ==========================================
-  // SUMMARY DATA
+  // DATOS DERIVADOS (REALES)
   // ==========================================
 
-  const totalDesgloses = historial.length;
+  const metrics = useMemo(() => {
+    const desgloses = historial.filter((item) => item?.tipo !== GLASS_TYPE);
+    const vidrios = historial.filter((item) => item?.tipo === GLASS_TYPE);
 
-  const currentDate = new Date();
+    const { months, labels } = buildMonths(6);
 
-  const desglosesEsteMes = historial.filter((item) => {
-    if (!item.fecha) return false;
-
-    const date = new Date(item.fecha);
-
-    return (
-      date.getMonth() === currentDate.getMonth() &&
-      date.getFullYear() === currentDate.getFullYear()
+    const desglosesByMonth = bucketByMonth(desgloses, (i) => i.fecha, months);
+    const vidriosByMonth = bucketByMonth(vidrios, (i) => i.fecha, months);
+    const croquisByMonth = bucketByMonth(croquis, (i) => i.fecha, months);
+    const quotesByMonth = bucketByMonth(
+      quotes,
+      (q) => q.createdAt || q.issueDate,
+      months,
     );
-  }).length;
 
-  const sistemasUtilizados = new Set(
-    historial.map((item) => item.sistema).filter(Boolean),
-  ).size;
+    const systemCounts = desgloses.reduce((acc, item) => {
+      const key = item.sistema || "Sin sistema";
+      acc[key] = (acc[key] || 0) + 1;
+      return acc;
+    }, {});
 
-  const ultimoDesglose = sortedHistorial[0];
+    const systemsSorted = Object.entries(systemCounts).sort((a, b) => b[1] - a[1]);
+    const topSystems = systemsSorted.slice(0, 5);
+    const otherTotal = systemsSorted.slice(5).reduce((sum, [, n]) => sum + n, 0);
 
-  const summaryData = [
-    {
-      label: "Total Desgloses",
-      value: totalDesgloses,
-      footer:
-        totalDesgloses === 1
-          ? "1 desglose registrado"
-          : `${totalDesgloses} desgloses registrados`,
-    },
-    {
-      label: "Este Mes",
-      value: desglosesEsteMes,
-      footer: "Desgloses realizados este mes",
-    },
-    {
-      label: "Sistemas Utilizados",
-      value: sistemasUtilizados,
-      footer:
-        sistemasUtilizados === 1
-          ? "1 sistema utilizado"
-          : `${sistemasUtilizados} sistemas utilizados`,
-    },
-    {
-      label: "Último Desglose",
-      value: ultimoDesglose ? formatDate(ultimoDesglose.fecha) : "—",
-      footer: ultimoDesglose
-        ? ultimoDesglose.sistema
-        : "Aún no has creado desgloses",
-    },
-  ];
+    if (otherTotal > 0) topSystems.push(["Otros", otherTotal]);
 
-  // ==========================================
-  // RECENT DESGLOSES
-  // ==========================================
+    const recent = [...historial]
+      .sort((a, b) => (toDate(b.fecha)?.getTime() || 0) - (toDate(a.fecha)?.getTime() || 0))
+      .slice(0, 5)
+      .map((item) => {
+        const isGlass = item.tipo === GLASS_TYPE;
+        const cliente =
+          item.proyecto?.cliente || item.proyecto?.cuenta || "Sin cliente";
+        const obra = item.proyecto?.obra || "";
 
-  const recentDesgloses = sortedHistorial.slice(0, 5).map((item) => {
-    const cliente =
-      item.proyecto?.cliente || item.proyecto?.cuenta || "Sin cliente";
-
-    const obra = item.proyecto?.obra || "";
+        return {
+          id: item.id,
+          name: isGlass ? "Croquis de vidrios" : item.sistema || "Desglose",
+          icon: isGlass ? "bi-square-half" : SYSTEM_ICONS[item.sistema] || "bi-calculator",
+          meta: obra ? `${cliente} • ${obra}` : cliente,
+          when: formatRelativeDate(item.fecha),
+        };
+      });
 
     return {
-      id: item.id,
-      name: item.sistema || "Desglose",
-      icon: getSystemIcon(item.sistema),
-      meta: obra ? `${cliente} • ${obra}` : cliente,
-      type: formatRelativeDate(item.fecha),
+      totalDesgloses: desgloses.length,
+      totalVidrios: vidrios.length,
+      totalCroquis: croquis.length,
+      totalQuotes: quotes.length,
+      systemsUsed: Object.keys(systemCounts).filter((k) => k !== "Sin sistema").length,
+      months: labels,
+      desglosesByMonth,
+      vidriosByMonth,
+      croquisByMonth,
+      quotesByMonth,
+      topSystems,
+      recent,
     };
-  });
+  }, [historial, croquis, quotes]);
+
+  const activityChart = useMemo(
+    () => ({
+      labels: metrics.months,
+      datasets: [
+        {
+          label: "Desgloses",
+          data: metrics.desglosesByMonth,
+          borderColor: COLORS.primary,
+          backgroundColor: COLORS.primary,
+          tension: 0.35,
+          pointRadius: 3,
+        },
+        {
+          label: "Croquis de vidrio",
+          data: metrics.vidriosByMonth,
+          borderColor: COLORS.primaryLight,
+          backgroundColor: COLORS.primaryLight,
+          tension: 0.35,
+          pointRadius: 3,
+        },
+        {
+          label: "Croquis de aluminio",
+          data: metrics.croquisByMonth,
+          borderColor: COLORS.gray,
+          backgroundColor: COLORS.gray,
+          tension: 0.35,
+          pointRadius: 3,
+        },
+        {
+          label: "Cotizaciones",
+          data: metrics.quotesByMonth,
+          borderColor: COLORS.success,
+          backgroundColor: COLORS.success,
+          tension: 0.35,
+          pointRadius: 3,
+        },
+      ],
+    }),
+    [metrics],
+  );
+
+  const systemsChart = useMemo(
+    () => ({
+      labels: metrics.topSystems.map(([name]) => name),
+      datasets: [
+        {
+          data: metrics.topSystems.map(([, n]) => n),
+          backgroundColor: BLUES.slice(0, metrics.topSystems.length),
+          borderWidth: 2,
+          borderColor: "#ffffff",
+        },
+      ],
+    }),
+    [metrics],
+  );
+
+  const statusValues = useMemo(
+    () => [
+      quoteStats.drafts || 0,
+      quoteStats.sent || 0,
+      quoteStats.approved || 0,
+      quoteStats.rejected || 0,
+    ],
+    [quoteStats],
+  );
+
+  const statusChart = useMemo(
+    () => ({
+      labels: ["Borradores", "Enviadas", "Aprobadas", "Rechazadas"],
+      datasets: [
+        {
+          data: statusValues,
+          backgroundColor: [COLORS.gray, COLORS.primaryLight, COLORS.success, COLORS.danger],
+          borderRadius: 6,
+          maxBarThickness: 44,
+        },
+      ],
+    }),
+    [statusValues],
+  );
+
+  // ----- Usuarios (admin) -----
+
+  const userMetrics = useMemo(() => {
+    const today = todayRD();
+
+    const total = users.length;
+    const active = users.filter((u) => u.isActive === true).length;
+    const pending = users.filter((u) => u.isActive !== true).length;
+    const withFullAccess = users.filter(
+      (u) => u.isActive === true && u.fullAccess === true,
+    ).length;
+    const freePlan = Math.max(0, active - withFullAccess);
+
+    const usageToday = users.reduce(
+      (sum, u) =>
+        u.dailyUsage?.date === today ? sum + (Number(u.dailyUsage.count) || 0) : sum,
+      0,
+    );
+
+    const usersActiveToday = users.filter(
+      (u) => u.dailyUsage?.date === today && Number(u.dailyUsage.count) > 0,
+    ).length;
+
+    // Actividad últimos 14 días
+    const days = Array.from({ length: 14 }, (_, i) => {
+      const d = new Date();
+      d.setHours(0, 0, 0, 0);
+      d.setDate(d.getDate() - (13 - i));
+      return d;
+    });
+
+    const key = (d) => d.toLocaleDateString("en-CA");
+    const dayLabels = days.map((d) =>
+      d.toLocaleDateString("es-DO", { day: "2-digit", month: "short" }).replace(".", ""),
+    );
+    const logins = days.map(() => 0);
+    const desglosesLog = days.map(() => 0);
+    const keys = days.map(key);
+
+    actividad.forEach((entry) => {
+      const date = toDate(entry.timestamp);
+      if (!date) return;
+
+      const index = keys.indexOf(key(date));
+      if (index < 0) return;
+
+      if (entry.action === "login") logins[index] += 1;
+      if (entry.action === "desglose") desglosesLog[index] += 1;
+    });
+
+    // Nuevos usuarios por mes (solo si los documentos tienen createdAt)
+    const { months, labels } = buildMonths(6);
+    const hasCreatedAt = users.some((u) => toDate(u.createdAt));
+    const newUsers = bucketByMonth(users, (u) => u.createdAt, months);
+
+    return {
+      total,
+      active,
+      pending,
+      withFullAccess,
+      freePlan,
+      usageToday,
+      usersActiveToday,
+      dayLabels,
+      logins,
+      desglosesLog,
+      hasCreatedAt,
+      newUsers,
+      newUsersLabels: labels,
+    };
+  }, [users, actividad]);
+
+  const usageChart = useMemo(
+    () => ({
+      labels: userMetrics.dayLabels,
+      datasets: [
+        {
+          label: "Inicios de sesión",
+          data: userMetrics.logins,
+          borderColor: COLORS.primary,
+          backgroundColor: "rgba(26, 86, 219, 0.08)",
+          fill: true,
+          tension: 0.35,
+          pointRadius: 2,
+        },
+        {
+          label: "Desgloses",
+          data: userMetrics.desglosesLog,
+          borderColor: COLORS.success,
+          backgroundColor: COLORS.success,
+          tension: 0.35,
+          pointRadius: 2,
+        },
+      ],
+    }),
+    [userMetrics],
+  );
+
+  const usersChart = useMemo(
+    () => ({
+      labels: ["Full Access", "Plan gratis", "Pendientes"],
+      datasets: [
+        {
+          data: [userMetrics.withFullAccess, userMetrics.freePlan, userMetrics.pending],
+          backgroundColor: [COLORS.primary, COLORS.primaryLight, COLORS.warning],
+          borderWidth: 2,
+          borderColor: "#ffffff",
+        },
+      ],
+    }),
+    [userMetrics],
+  );
+
+  const newUsersChart = useMemo(
+    () => ({
+      labels: userMetrics.newUsersLabels,
+      datasets: [
+        {
+          data: userMetrics.newUsers,
+          backgroundColor: COLORS.primaryLight,
+          borderRadius: 6,
+          maxBarThickness: 36,
+        },
+      ],
+    }),
+    [userMetrics],
+  );
+
+  // ----- Uso propio -----
+
+  const dailyLimit = getDailyLimit();
+  const isUnlimited = remaining === Infinity;
+  const usedToday = remaining === null || isUnlimited ? 0 : dailyLimit - remaining;
+  const usedPct = Math.min(100, Math.round((usedToday / dailyLimit) * 100));
+
+  // ==========================================
+  // TENDENCIAS
+  // ==========================================
+
+  const trendDesgloses = getTrend(metrics.desglosesByMonth);
+  const trendVidrios = getTrend(metrics.vidriosByMonth);
+  const trendCroquis = getTrend(metrics.croquisByMonth);
+  const trendQuotes = getTrend(metrics.quotesByMonth);
+
+  // ==========================================
+  // RENDER
+  // ==========================================
 
   return (
     <Layout>
       <div className="page-content">
-        {!isActive && (
-          <div className="alert-warning mb-4">
-            Tu cuenta aún no ha sido activada. Contacta al administrador.
+        <div className="dx">
+          {/* HEADER */}
+
+          <div className="dx-header">
+            <div>
+              <h1 className="dx-title">
+                {userData?.nombre ? `Hola, ${userData.nombre}` : "Inicio"}
+              </h1>
+              <p className="dx-sub">Resumen de tu actividad en Desglose Pro</p>
+            </div>
+
+            {isActive && (
+              <div className="dx-actions">
+                <Link to="/desglose" className="dx-btn dx-btn-ghost">
+                  <i className="bi bi-layers" />
+                  Nuevo desglose
+                </Link>
+
+                <Link to="/cotizaciones?nueva=1" className="dx-btn dx-btn-primary">
+                  <i className="bi bi-plus-lg" />
+                  Nueva cotización
+                </Link>
+              </div>
+            )}
           </div>
-        )}
 
-        {isActive && (
-          <>
-            <h2 className="section-title">Crear proyecto</h2>
+          {!isActive && (
+            <div className="alert-warning">
+              Tu cuenta aún no ha sido activada. Contacta al administrador.
+            </div>
+          )}
 
-            <div className="product-grid">
-              {systems.map((sys, idx) => {
-                const isLocked = sys.locked && !hasAccess;
+          {/* RESUMEN */}
 
-                if (isLocked) {
-                  return (
-                    <div
-                      key={idx}
-                      className="product-card"
-                      style={{
-                        cursor: "pointer",
-                        position: "relative",
-                        border: "1.5px dashed var(--gray-300)",
-                      }}
-                      onClick={() => setShowPremium(true)}
-                    >
-                      <span
-                        style={{
-                          position: "absolute",
-                          top: "8px",
-                          right: "8px",
-                          background: "#fef3c7",
-                          borderRadius: "6px",
-                          padding: "2px 6px",
-                          fontSize: "11px",
-                          fontWeight: 600,
-                          color: "#b45309",
-                          display: "flex",
-                          alignItems: "center",
-                          gap: "3px",
-                        }}
-                      >
-                        <i
-                          className="bi bi-star-fill"
-                          style={{ fontSize: "10px" }}
-                        ></i>
-                        Premium
+          <section>
+            <h2 className="dx-section">Resumen</h2>
+
+            <div className="dx-kpis">
+              <StatCard
+                icon="bi-layers"
+                label="Desgloses"
+                value={metrics.totalDesgloses}
+                trend={trendDesgloses}
+                loading={loadingLocal}
+              />
+
+              <StatCard
+                icon="bi-square-half"
+                label="Croquis de vidrio"
+                value={metrics.totalVidrios}
+                trend={trendVidrios}
+                loading={loadingLocal}
+              />
+
+              <StatCard
+                icon="bi-scissors"
+                label="Croquis de aluminio"
+                value={metrics.totalCroquis}
+                trend={trendCroquis}
+                loading={loadingLocal}
+              />
+
+              <StatCard
+                icon="bi-file-earmark-text"
+                label="Cotizaciones"
+                value={metrics.totalQuotes}
+                trend={trendQuotes}
+                loading={loadingLocal}
+              />
+
+              <StatCard
+                icon="bi-check2-circle"
+                label="Monto aprobado"
+                value={formatMoney(quoteStats.approvedAmount || 0)}
+                footer={`${quoteStats.approved || 0} aprobadas de ${metrics.totalQuotes}`}
+                loading={loadingLocal}
+              />
+
+              <StatCard
+                icon="bi-grid"
+                label="Sistemas utilizados"
+                value={metrics.systemsUsed}
+                footer="En tus desgloses"
+                loading={loadingLocal}
+              />
+            </div>
+          </section>
+
+          {/* ACTIVIDAD */}
+
+          <section className="dx-row dx-row-wide">
+            <ChartPanel
+              title="Actividad mensual"
+              subtitle="Últimos 6 meses"
+              empty={
+                !loadingLocal &&
+                !hasData([
+                  ...metrics.desglosesByMonth,
+                  ...metrics.vidriosByMonth,
+                  ...metrics.croquisByMonth,
+                  ...metrics.quotesByMonth,
+                ])
+              }
+              emptyText="Cuando crees desgloses, croquis o cotizaciones verás su evolución aquí."
+            >
+              <ChartCanvas type="line" data={activityChart} options={LINE_OPTIONS} />
+            </ChartPanel>
+
+            <ChartPanel
+              title="Desgloses por sistema"
+              subtitle="Distribución de tus cálculos"
+              empty={!loadingLocal && metrics.topSystems.length === 0}
+              emptyText="Aún no hay desgloses registrados."
+            >
+              <ChartCanvas type="doughnut" data={systemsChart} options={DOUGHNUT_OPTIONS} />
+            </ChartPanel>
+          </section>
+
+          {/* COTIZACIONES + RECIENTES */}
+
+          <section className="dx-row dx-row-even">
+            <ChartPanel
+              title="Cotizaciones por estado"
+              subtitle={
+                quoteStats.expired
+                  ? `${quoteStats.expired} vencidas · ${formatMoney(quoteStats.quotedAmount || 0)} cotizado`
+                  : `${formatMoney(quoteStats.quotedAmount || 0)} cotizado`
+              }
+              empty={!loadingLocal && !hasData(statusValues)}
+              emptyText="Aún no hay cotizaciones registradas."
+            >
+              <ChartCanvas type="bar" data={statusChart} options={BAR_OPTIONS} />
+            </ChartPanel>
+
+            <div className="dx-card">
+              <div className="dx-card-head dx-card-head-row">
+                <div>
+                  <h3>Desgloses recientes</h3>
+                  <p>Tus últimos cálculos guardados</p>
+                </div>
+
+                {historial.length > 0 && (
+                  <Link to="/historial" className="dx-link">
+                    Ver historial
+                  </Link>
+                )}
+              </div>
+
+              {loadingLocal ? (
+                <div className="dx-empty">
+                  <span>Cargando historial...</span>
+                </div>
+              ) : metrics.recent.length > 0 ? (
+                <ul className="dx-recent">
+                  {metrics.recent.map((item) => (
+                    <li key={item.id}>
+                      <span className="dx-recent-icon">
+                        <i className={`bi ${item.icon}`} />
                       </span>
 
-                      <i
-                        className={`bi ${sys.icon} product-icon`}
-                        style={{
-                          color: "var(--gray-400)",
-                        }}
-                      ></i>
+                      <span className="dx-recent-info">
+                        <strong>{item.name}</strong>
+                        <small>{item.meta}</small>
+                      </span>
 
-                      <div
-                        className="product-title"
-                        style={{
-                          color: "var(--gray-500)",
-                        }}
-                      >
-                        {sys.name}
-                      </div>
-                    </div>
-                  );
-                }
-
-                return (
-                  <Link to={sys.path} key={idx} className="product-card">
-                    <i className={`bi ${sys.icon} product-icon`}></i>
-
-                    <div className="product-title">{sys.name}</div>
-                  </Link>
-                );
-              })}
-            </div>
-          </>
-        )}
-
-        {/* ==========================================
-            RESUMEN
-        ========================================== */}
-
-        <div className="summary-grid">
-          {summaryData.map((item, index) => (
-            <div className="summary-card" key={index}>
-              <div className="summary-label">{item.label}</div>
-
-              <div className="summary-value">
-                {loadingHistory ? "..." : item.value}
-              </div>
-
-              <div className="summary-footer">{item.footer}</div>
-            </div>
-          ))}
-        </div>
-
-        {/* ==========================================
-            DESGLOSES RECIENTES
-        ========================================== */}
-
-        <div className="bottom-grid">
-          <div className="panel">
-            <div
-              className="panel-header"
-              style={{
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "space-between",
-              }}
-            >
-              <div>
-                <h3
-                  style={{
-                    margin: 0,
-                    fontSize: "16px",
-                    fontWeight: 700,
-                  }}
-                >
-                  Desgloses recientes
-                </h3>
-
-                <p
-                  style={{
-                    margin: "4px 0 0",
-                    fontSize: "12px",
-                    color: "var(--gray-500)",
-                  }}
-                >
-                  Tus últimos cálculos guardados
-                </p>
-              </div>
-
-              {historial.length > 0 && (
-                <Link
-                  to="/historial"
-                  style={{
-                    fontSize: "12px",
-                    fontWeight: 600,
-                    textDecoration: "none",
-                  }}
-                >
-                  Ver historial
-                </Link>
-              )}
-            </div>
-
-            <div className="panel-body">
-              {loadingHistory ? (
-                <div
-                  style={{
-                    textAlign: "center",
-                    padding: "2rem",
-                    color: "var(--gray-500)",
-                    fontSize: "13px",
-                  }}
-                >
-                  Cargando historial...
-                </div>
-              ) : recentDesgloses.length > 0 ? (
-                recentDesgloses.map((item) => (
-                  <div className="recent-item" key={item.id}>
-                    <div className="recent-icon">
-                      <i className={`bi ${item.icon}`}></i>
-                    </div>
-
-                    <div className="recent-info">
-                      <div className="recent-name">{item.name}</div>
-
-                      <div className="recent-meta">{item.meta}</div>
-                    </div>
-
-                    <span className="recent-type">{item.type}</span>
-                  </div>
-                ))
+                      <span className="dx-recent-when">{item.when}</span>
+                    </li>
+                  ))}
+                </ul>
               ) : (
-                <div
-                  style={{
-                    textAlign: "center",
-                    padding: "2rem 1rem",
-                    color: "var(--gray-500)",
-                  }}
-                >
-                  <i
-                    className="bi bi-clock-history"
-                    style={{
-                      fontSize: "2rem",
-                      display: "block",
-                      marginBottom: "0.75rem",
-                      opacity: 0.5,
-                    }}
-                  ></i>
-
-                  <div
-                    style={{
-                      fontSize: "14px",
-                      fontWeight: 600,
-                      marginBottom: "4px",
-                    }}
-                  >
-                    No hay desgloses recientes
-                  </div>
-
-                  <div
-                    style={{
-                      fontSize: "12px",
-                    }}
-                  >
-                    Crea tu primer desglose para verlo aquí.
-                  </div>
+                <div className="dx-empty">
+                  <i className="bi bi-clock-history" />
+                  <span>Crea tu primer desglose para verlo aquí.</span>
                 </div>
               )}
             </div>
-          </div>
+          </section>
+
+          {/* USO — USUARIO NORMAL */}
+
+          {!isAdmin && (
+            <section>
+              <h2 className="dx-section">Tu uso de hoy</h2>
+
+              <div className="dx-card dx-usage">
+                {remaining === null ? (
+                  <span className="dx-muted">Cargando...</span>
+                ) : isUnlimited ? (
+                  <>
+                    <strong>Uso ilimitado</strong>
+                    <span className="dx-muted">
+                      {hasAccess
+                        ? "Tu cuenta tiene Full Access, sin límite diario."
+                        : "Sin límite diario."}
+                    </span>
+                  </>
+                ) : (
+                  <>
+                    <div className="dx-usage-row">
+                      <strong>
+                        {usedToday} de {dailyLimit} desgloses usados
+                      </strong>
+                      <span className="dx-muted">{remaining} disponibles</span>
+                    </div>
+
+                    <div className="dx-progress" aria-hidden="true">
+                      <div style={{ width: `${usedPct}%` }} />
+                    </div>
+                  </>
+                )}
+              </div>
+            </section>
+          )}
+
+          {/* USO — ADMIN */}
+
+          {isAdmin && (
+            <section>
+              <h2 className="dx-section">Uso de usuarios</h2>
+
+              {adminError && (
+                <div className="alert-warning">
+                  No se pudo cargar la lista de usuarios. Revisa tu conexión o los
+                  permisos de Firestore.
+                </div>
+              )}
+
+              <div className="dx-kpis">
+                <StatCard
+                  icon="bi-people"
+                  label="Usuarios totales"
+                  value={userMetrics.total}
+                  loading={adminLoading}
+                />
+
+                <StatCard
+                  icon="bi-person-check"
+                  label="Usuarios activos"
+                  value={userMetrics.active}
+                  footer={`${userMetrics.withFullAccess} con Full Access`}
+                  loading={adminLoading}
+                />
+
+                <StatCard
+                  icon="bi-hourglass-split"
+                  label="Pendientes"
+                  value={userMetrics.pending}
+                  footer="Sin activar o bloqueados"
+                  loading={adminLoading}
+                />
+
+                <StatCard
+                  icon="bi-activity"
+                  label="Usaron la app hoy"
+                  value={userMetrics.usersActiveToday}
+                  footer="Usuarios con plan gratis"
+                  loading={adminLoading}
+                />
+
+                <StatCard
+                  icon="bi-layers"
+                  label="Desgloses hoy"
+                  value={userMetrics.usageToday}
+                  footer="Contador diario del plan gratis"
+                  loading={adminLoading}
+                />
+              </div>
+
+              <div className="dx-row dx-row-wide dx-gap-top">
+                <ChartPanel
+                  title="Actividad de usuarios"
+                  subtitle="Últimos 14 días"
+                  empty={
+                    !adminLoading &&
+                    !hasData([...userMetrics.logins, ...userMetrics.desglosesLog])
+                  }
+                  emptyText="Aún no hay actividad registrada en este período."
+                >
+                  <ChartCanvas type="line" data={usageChart} options={LINE_OPTIONS} />
+                </ChartPanel>
+
+                <ChartPanel
+                  title="Distribución de usuarios"
+                  subtitle="Por tipo de cuenta"
+                  empty={!adminLoading && userMetrics.total === 0}
+                  emptyText="No hay usuarios registrados."
+                >
+                  <ChartCanvas type="doughnut" data={usersChart} options={DOUGHNUT_OPTIONS} />
+                </ChartPanel>
+              </div>
+
+              {userMetrics.hasCreatedAt && (
+                <div className="dx-gap-top">
+                  <ChartPanel title="Nuevos usuarios" subtitle="Últimos 6 meses">
+                    <ChartCanvas type="bar" data={newUsersChart} options={BAR_OPTIONS} />
+                  </ChartPanel>
+                </div>
+              )}
+            </section>
+          )}
         </div>
       </div>
 
-      {/* ==========================================
-          MODAL PREMIUM
-      ========================================== */}
+      <style>{`
+        .dx { display: flex; flex-direction: column; gap: 24px; }
 
-      {showPremium && (
-        <div
-          style={{
-            position: "fixed",
-            inset: 0,
-            background: "rgba(15, 23, 42, 0.55)",
-            backdropFilter: "blur(5px)",
-            WebkitBackdropFilter: "blur(5px)",
-            zIndex: 1000,
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "center",
-            padding: "1rem",
-          }}
-          onClick={() => setShowPremium(false)}
-        >
-          <div
-            style={{
-              background: "#ffffff",
-              border: "1px solid #e2e8f0",
-              borderRadius: "18px",
-              padding: "2rem",
-              maxWidth: "400px",
-              width: "100%",
-              textAlign: "center",
-              boxShadow: "0 24px 60px rgba(15, 23, 42, 0.18)",
-            }}
-            onClick={(e) => e.stopPropagation()}
-          >
-            {/* Icon */}
-            <div
-              style={{
-                width: "64px",
-                height: "64px",
-                borderRadius: "16px",
-                background: "#eff6ff",
-                border: "1px solid #dbeafe",
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "center",
-                margin: "0 auto 1.25rem",
-              }}
-            >
-              <i
-                className="bi bi-gem"
-                style={{
-                  fontSize: "1.7rem",
-                  color: "#2563eb",
-                }}
-              ></i>
-            </div>
+        .dx-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+        .dx-title { font-size: 22px; font-weight: 700; color: var(--gray-900); letter-spacing: -0.02em; line-height: 1.2; }
+        .dx-sub { margin-top: 2px; font-size: 13px; color: var(--gray-500); }
+        .dx-actions { display: flex; gap: 8px; flex-wrap: wrap; }
 
-            {/* Badge */}
-            <div
-              style={{
-                display: "inline-flex",
-                alignItems: "center",
-                gap: "6px",
-                padding: "5px 10px",
-                borderRadius: "999px",
-                background: "#f8fafc",
-                border: "1px solid #e2e8f0",
-                color: "#475569",
-                fontSize: "11px",
-                fontWeight: 700,
-                marginBottom: "0.75rem",
-              }}
-            >
-              <i className="bi bi-lock-fill"></i>
-              ACCESO PREMIUM
-            </div>
+        .dx-btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 9px 14px; border-radius: 10px; border: 1px solid transparent; font-size: 13px; font-weight: 600; text-decoration: none; transition: background 0.15s, border-color 0.15s; }
+        .dx-btn-primary { background: var(--primary); color: #fff; }
+        .dx-btn-primary:hover { background: var(--primary-dark); color: #fff; }
+        .dx-btn-ghost { background: #fff; color: var(--gray-700); border-color: var(--gray-200); }
+        .dx-btn-ghost:hover { background: var(--gray-50); color: var(--gray-900); }
+        .dx-btn:focus-visible, .dx-link:focus-visible { outline: 2px solid var(--primary-light); outline-offset: 2px; }
 
-            {/* Title */}
-            <h3
-              style={{
-                fontSize: "1.3rem",
-                fontWeight: 700,
-                color: "#0f172a",
-                marginBottom: "0.6rem",
-              }}
-            >
-              Desbloquea esta función
-            </h3>
+        .dx-section { margin: 0 0 10px; font-size: 14px; font-weight: 700; color: var(--gray-800); }
 
-            {/* Description */}
-            <p
-              style={{
-                fontSize: "13px",
-                color: "#64748b",
-                marginBottom: "1.5rem",
-                lineHeight: 1.65,
-              }}
-            >
-              Esta función está disponible para usuarios con{" "}
-              <strong style={{ color: "#334155" }}>Full Access</strong>.
-              Consulta nuestros planes para conocer todas las funcionalidades
-              disponibles para tu taller.
-            </p>
+        .dx-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 12px; }
 
-            {/* Main CTA */}
-            <Link
-              to="/planes"
-              onClick={() => setShowPremium(false)}
-              style={{
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "center",
-                gap: "8px",
-                width: "100%",
-                padding: "12px 16px",
-                background: "#1e3a8a",
-                color: "#ffffff",
-                borderRadius: "10px",
-                textDecoration: "none",
-                fontSize: "14px",
-                fontWeight: 600,
-                transition: "all 0.2s ease",
-              }}
-            >
-              Ver planes
-              <i className="bi bi-arrow-right"></i>
-            </Link>
+        .dx-card { background: #fff; border: 1px solid var(--gray-200); border-radius: var(--radius); padding: 16px; min-width: 0; }
+        .dx-card-head h3 { margin: 0; font-size: 14px; font-weight: 700; color: var(--gray-800); }
+        .dx-card-head p { margin: 2px 0 0; font-size: 12px; color: var(--gray-500); }
+        .dx-card-head { margin-bottom: 14px; }
+        .dx-card-head-row { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
+        .dx-link { font-size: 12px; font-weight: 600; color: var(--primary); text-decoration: none; white-space: nowrap; }
+        .dx-link:hover { text-decoration: underline; }
 
-            {/* Close */}
-            <button
-              type="button"
-              onClick={() => setShowPremium(false)}
-              style={{
-                width: "100%",
-                marginTop: "0.75rem",
-                padding: "10px",
-                background: "transparent",
-                border: "none",
-                borderRadius: "10px",
-                fontSize: "13px",
-                fontWeight: 500,
-                color: "#64748b",
-                cursor: "pointer",
-              }}
-            >
-              Ahora no
-            </button>
+        .dx-stat { display: flex; flex-direction: column; gap: 6px; padding: 14px 16px; }
+        .dx-stat-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+        .dx-stat-top i { font-size: 15px; color: var(--gray-400); }
+        .dx-stat-label { font-size: 12px; font-weight: 600; color: var(--gray-500); }
+        .dx-stat-value { font-size: 24px; font-weight: 700; color: var(--gray-900); letter-spacing: -0.02em; line-height: 1.15; overflow-wrap: anywhere; }
+        .dx-stat-footer { font-size: 11.5px; color: var(--gray-500); }
+        .dx-trend { display: flex; align-items: center; gap: 4px; font-size: 11.5px; font-weight: 600; }
+        .dx-trend-up { color: var(--success); }
+        .dx-trend-down { color: var(--danger); }
+        .dx-trend-flat { color: var(--gray-400); font-weight: 500; }
 
-            {/* Small trust text */}
-            <div
-              style={{
-                marginTop: "1rem",
-                paddingTop: "1rem",
-                borderTop: "1px solid #f1f5f9",
-                fontSize: "11px",
-                color: "#94a3b8",
-              }}
-            >
-              <i className="bi bi-shield-check me-1"></i>
-              Acceso seguro y activación por administrador
-            </div>
-          </div>
-        </div>
-      )}
+        .dx-row { display: grid; gap: 12px; }
+        .dx-row-wide { grid-template-columns: 2fr 1fr; }
+        .dx-row-even { grid-template-columns: 1fr 1fr; }
+        .dx-gap-top { margin-top: 12px; }
+
+        .dx-chart { position: relative; height: 250px; }
+
+        .dx-empty { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; min-height: 180px; padding: 16px; text-align: center; font-size: 13px; color: var(--gray-500); }
+        .dx-empty i { font-size: 26px; color: var(--gray-300); }
+
+        .dx-recent { list-style: none; margin: 0; padding: 0; }
+        .dx-recent li { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--gray-100); }
+        .dx-recent li:last-child { border-bottom: none; padding-bottom: 0; }
+        .dx-recent-icon { width: 34px; height: 34px; flex-shrink: 0; display: flex; align-items: center; justify-content: center; border-radius: 9px; background: var(--gray-50); color: var(--primary); font-size: 15px; }
+        .dx-recent-info { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+        .dx-recent-info strong { font-size: 13px; font-weight: 600; color: var(--gray-800); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .dx-recent-info small { font-size: 12px; color: var(--gray-500); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .dx-recent-when { font-size: 11.5px; color: var(--gray-400); white-space: nowrap; }
+
+        .dx-usage { display: flex; flex-direction: column; gap: 10px; }
+        .dx-usage strong { font-size: 14px; color: var(--gray-800); }
+        .dx-usage-row { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+        .dx-muted { font-size: 12.5px; color: var(--gray-500); }
+        .dx-progress { height: 8px; border-radius: 999px; background: var(--gray-100); overflow: hidden; }
+        .dx-progress > div { height: 100%; border-radius: 999px; background: var(--primary); transition: width 0.3s ease; }
+
+        @media (max-width: 900px) {
+          .dx-row-wide, .dx-row-even { grid-template-columns: 1fr; }
+        }
+
+        @media (max-width: 480px) {
+          .dx { gap: 20px; }
+          .dx-actions { width: 100%; }
+          .dx-actions .dx-btn { flex: 1; }
+          .dx-chart { height: 220px; }
+          .dx-stat-value { font-size: 21px; }
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+          .dx-progress > div, .dx-btn { transition: none; }
+        }
+      `}</style>
     </Layout>
   );
 }

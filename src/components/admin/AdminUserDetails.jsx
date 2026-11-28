@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef } from 'react'
+import React, { useEffect, useMemo, useRef } from "react";
 
 import {
   Avatar,
@@ -8,10 +8,10 @@ import {
   formatDateTime,
   getActionMeta,
   getDaysSince,
-  timeAgo
-} from './adminShared'
+  timeAgo,
+} from "./adminShared";
 
-const TIMELINE_LIMIT = 8
+const TIMELINE_LIMIT = 8;
 
 export default function AdminUserDetails({
   user,
@@ -20,44 +20,43 @@ export default function AdminUserDetails({
   onUnlock,
   onLock,
   onGrantFullAccess,
-  onRevokeFullAccess
+  onRevokeFullAccess,
 }) {
-  const closeRef = useRef(null)
+  const closeRef = useRef(null);
 
   useEffect(() => {
-    closeRef.current?.focus()
-  }, [])
+    closeRef.current?.focus();
+  }, []);
 
   useEffect(() => {
     const onKeyDown = (event) => {
-      if (event.key === 'Escape') onClose()
-    }
+      if (event.key === "Escape") onClose();
+    };
 
-    window.addEventListener('keydown', onKeyDown)
+    window.addEventListener("keydown", onKeyDown);
 
-    return () => window.removeEventListener('keydown', onKeyDown)
-  }, [onClose])
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [onClose]);
 
   const userActions = useMemo(
     () => actividad.filter((a) => a.uid === user.id),
-    [actividad, user.id]
-  )
+    [actividad, user.id],
+  );
 
   const usage = useMemo(
     () => ({
       total: userActions.length,
-      logins: userActions.filter((a) => a.action === 'login').length,
-      desglose: userActions.filter((a) => a.action === 'desglose').length
+      logins: userActions.filter((a) => a.action === "login").length,
+      desglose: userActions.filter((a) => a.action === "desglose").length,
     }),
-    [userActions]
-  )
+    [userActions],
+  );
 
-  const isAdminUser = user.role === 'admin'
-  const days = getDaysSince(user.createdAt)
+  const isAdminUser = user.role === "admin";
 
   return (
     <div className="adm-drawer-root">
-      <div className="adm-backdrop" onClick={onClose}></div>
+      <div className="adm-backdrop" onClick={onClose} />
 
       <aside
         className="adm-drawer"
@@ -65,38 +64,27 @@ export default function AdminUserDetails({
         aria-modal="true"
         aria-labelledby="adm-drawer-title"
       >
-        {/* =================================================
-            HEAD
-        ================================================= */}
+        {/* CABECERA */}
 
         <header className="adm-drawer__head">
-          <Avatar name={user.nombre} email={user.email} size={52} />
+          <Avatar name={user.nombre} email={user.email} size={48} />
 
           <div className="adm-drawer__id">
-            <h2 id="adm-drawer-title">{user.nombre || 'Sin nombre'}</h2>
-
+            <h2 id="adm-drawer-title">{user.nombre || "Sin nombre"}</h2>
             <p>{user.email}</p>
 
             <div className="adm-drawer__badges">
-              <span
-                className={`adm-badge${
-                  isAdminUser ? ' adm-badge--primary' : ''
-                }`}
-              >
-                {isAdminUser ? 'Admin' : 'Usuario'}
+              <span className={`adm-badge${isAdminUser ? " adm-badge--primary" : ""}`}>
+                {isAdminUser ? "Admin" : "Usuario"}
               </span>
 
-              <span
-                className={`adm-badge adm-badge--${
-                  user.isActive ? 'success' : 'warning'
-                }`}
-              >
-                {user.isActive ? 'Activo' : 'Pendiente'}
+              <span className={`adm-badge adm-badge--${user.isActive ? "success" : "warning"}`}>
+                {user.isActive ? "Activo" : "Pendiente"}
               </span>
 
               {!isAdminUser && user.fullAccess && (
                 <span className="adm-badge adm-badge--primary">
-                  <i className="bi bi-star-fill" aria-hidden="true"></i>
+                  <i className="bi bi-star-fill" aria-hidden="true" />
                   Full Access
                 </span>
               )}
@@ -110,33 +98,79 @@ export default function AdminUserDetails({
             onClick={onClose}
             aria-label="Cerrar detalles"
           >
-            <i className="bi bi-x-lg" aria-hidden="true"></i>
+            <i className="bi bi-x-lg" aria-hidden="true" />
           </button>
         </header>
 
-        {/* =================================================
-            BODY
-        ================================================= */}
+        {/* CUERPO */}
 
         <div className="adm-drawer__body">
+          {!isAdminUser && (
+            <section>
+              <h3 className="adm-section-title">Acciones</h3>
+
+              <div className="adm-actions">
+                {user.isActive ? (
+                  <button
+                    type="button"
+                    className="adm-btn adm-btn--warning adm-btn--block"
+                    onClick={() => onLock(user)}
+                  >
+                    <i className="bi bi-lock" aria-hidden="true" />
+                    Bloquear usuario
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    className="adm-btn adm-btn--success adm-btn--block"
+                    onClick={() => onUnlock(user)}
+                  >
+                    <i className="bi bi-unlock" aria-hidden="true" />
+                    Activar usuario
+                  </button>
+                )}
+
+                {user.fullAccess ? (
+                  <button
+                    type="button"
+                    className="adm-btn adm-btn--danger adm-btn--block"
+                    onClick={() => onRevokeFullAccess(user)}
+                  >
+                    <i className="bi bi-star" aria-hidden="true" />
+                    Quitar Full Access
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    className="adm-btn adm-btn--block"
+                    onClick={() => onGrantFullAccess(user)}
+                  >
+                    <i className="bi bi-star-fill" aria-hidden="true" />
+                    Dar Full Access
+                  </button>
+                )}
+              </div>
+            </section>
+          )}
+
           <section>
             <h3 className="adm-section-title">Cuenta</h3>
 
             <dl className="adm-dl">
               <div className="adm-dl__row">
                 <dt>Rol</dt>
-                <dd>{isAdminUser ? 'Administrador' : 'Usuario'}</dd>
+                <dd>{isAdminUser ? "Administrador" : "Usuario"}</dd>
               </div>
 
               <div className="adm-dl__row">
                 <dt>Estado</dt>
-                <dd>{user.isActive ? 'Activo' : 'Pendiente de activación'}</dd>
+                <dd>{user.isActive ? "Activo" : "Pendiente de activación"}</dd>
               </div>
 
               {!isAdminUser && (
                 <div className="adm-dl__row">
                   <dt>Acceso</dt>
-                  <dd>{user.fullAccess ? 'Full Access' : 'Normal'}</dd>
+                  <dd>{user.fullAccess ? "Full Access" : "Normal"}</dd>
                 </div>
               )}
 
@@ -149,60 +183,12 @@ export default function AdminUserDetails({
                 <div className="adm-dl__row">
                   <dt>Antigüedad</dt>
                   <dd>
-                    <DaysBadge days={days} />
+                    <DaysBadge days={getDaysSince(user.createdAt)} />
                   </dd>
                 </div>
               )}
             </dl>
           </section>
-
-          {!isAdminUser && (
-            <section>
-              <h3 className="adm-section-title">Acciones</h3>
-
-              <div className="adm-actions">
-                {user.isActive ? (
-                  <button
-                    type="button"
-                    className="adm-btn adm-btn--warning adm-btn--block"
-                    onClick={() => onLock(user)}
-                  >
-                    <i className="bi bi-lock" aria-hidden="true"></i>
-                    Bloquear usuario
-                  </button>
-                ) : (
-                  <button
-                    type="button"
-                    className="adm-btn adm-btn--success adm-btn--block"
-                    onClick={() => onUnlock(user)}
-                  >
-                    <i className="bi bi-unlock" aria-hidden="true"></i>
-                    Activar usuario
-                  </button>
-                )}
-
-                {user.fullAccess ? (
-                  <button
-                    type="button"
-                    className="adm-btn adm-btn--danger adm-btn--block"
-                    onClick={() => onRevokeFullAccess(user)}
-                  >
-                    <i className="bi bi-star" aria-hidden="true"></i>
-                    Quitar Full Access
-                  </button>
-                ) : (
-                  <button
-                    type="button"
-                    className="adm-btn adm-btn--block"
-                    onClick={() => onGrantFullAccess(user)}
-                  >
-                    <i className="bi bi-star-fill" aria-hidden="true"></i>
-                    Dar Full Access
-                  </button>
-                )}
-              </div>
-            </section>
-          )}
 
           <section>
             <h3 className="adm-section-title">Uso</h3>
@@ -224,7 +210,7 @@ export default function AdminUserDetails({
               </div>
             </div>
 
-            <p className="adm-footnote">
+            <p className="adm-footnote" style={{ marginTop: 8 }}>
               Según los últimos {actividad.length} registros de actividad.
             </p>
           </section>
@@ -241,38 +227,27 @@ export default function AdminUserDetails({
             ) : (
               <ul className="adm-timeline">
                 {userActions.slice(0, TIMELINE_LIMIT).map((a) => {
-                  const meta = getActionMeta(a.action)
+                  const meta = getActionMeta(a.action);
 
                   return (
                     <li key={a.id} className="adm-timeline__item">
-                      <span
-                        className="adm-chip-icon"
-                        style={{ '--chip': meta.color }}
-                      >
-                        <i
-                          className={`bi ${meta.icon}`}
-                          aria-hidden="true"
-                        ></i>
+                      <span className="adm-chip-icon" style={{ "--chip": meta.color }}>
+                        <i className={`bi ${meta.icon}`} aria-hidden="true" />
                       </span>
 
                       <div className="adm-item__main">
                         <div className="adm-item__title">{meta.label}</div>
 
                         {a.detail && (
-                          <div className="adm-item__sub adm-item__sub--wrap">
-                            {a.detail}
-                          </div>
+                          <div className="adm-item__sub adm-item__sub--wrap">{a.detail}</div>
                         )}
                       </div>
 
-                      <span
-                        className="adm-item__time"
-                        title={formatDateTime(a.fecha)}
-                      >
+                      <span className="adm-item__time" title={formatDateTime(a.fecha)}>
                         {timeAgo(a.fecha)}
                       </span>
                     </li>
-                  )
+                  );
                 })}
               </ul>
             )}
@@ -280,5 +255,5 @@ export default function AdminUserDetails({
         </div>
       </aside>
     </div>
-  )
+  );
 }
