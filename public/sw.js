@@ -1,4 +1,4 @@
-const CACHE_NAME = 'desglose-pro-v4.9.0'
+const CACHE_NAME = 'desglose-pro-v6.0.0'
 
 const urlsToCache = [
   '/',
