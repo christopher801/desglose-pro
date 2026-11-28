@@ -1,0 +1,8 @@
+[{
+      "relation": ["delegate_permission/common.handle_all_urls"],
+      "target": {
+        "namespace": "android_app",
+        "package_name": "com.desglosepro.app",
+        "sha256_cert_fingerprints": ["DE:C7:4E:E0:39:30:E0:48:D6:1B:D1:0E:F7:20:12:DD:06:A1:1A:0C:B4:98:17:1D:82:66:62:1E:CA:E1:22:F2"]
+      }
+    }]
